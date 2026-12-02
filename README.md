@@ -1,6 +1,11 @@
 # AWS VPC and EC2 with Terraform
 
-Triển khai VPC một AZ gồm public/private subnet, Internet Gateway, NAT Gateway, route tables, default security group và hai EC2. Toàn bộ mã nguồn Terraform nằm trong thư mục `terraform/`, sử dụng module độc lập: `terraform/modules/vpc` và `terraform/modules/ec2`.
+Triển khai VPC một AZ gồm public/private subnet, Internet Gateway, NAT Gateway, route tables, default security group và hai EC2. Toàn bộ mã nguồn Terraform nằm trong thư mục `terraform/`, chia thành 5 module độc lập theo từng dịch vụ:
+- `terraform/modules/vpc`
+- `terraform/modules/nat_gateway`
+- `terraform/modules/route_tables`
+- `terraform/modules/security_groups`
+- `terraform/modules/ec2`
 
 ## Kiến trúc
 
@@ -59,3 +64,20 @@ Test gốc kiểm tra wiring public/private EC2; từng module có test riêng k
 - NAT Gateway đơn AZ phù hợp lab. Production nên có subnet/NAT Gateway mỗi AZ để tránh single point of failure.
 - `allowed_ssh_cidr` phải là CIDR hợp lệ; có thể dùng `0.0.0.0/0` khi kiểm thử nhanh nhưng nên giới hạn về `<IP>/32` trong môi trường thực tế.
 - Nên ưu tiên AWS Systems Manager Session Manager thay SSH khi bổ sung IAM instance profile phù hợp.
+
+## Tự động hóa với GitHub Actions & Checkov
+
+Workflow tại [.github/workflows/terraform.yml](.github/workflows/terraform.yml) tự động chạy khi `push` / `pull_request` vào `main` hoặc kích hoạt thủ công (`workflow_dispatch`):
+
+1. **Checkov Security & Compliance Scan:** Quét toàn bộ mã nguồn Terraform trong `terraform/` bằng `bridgecrewio/checkov-action`.
+2. **Terraform Validate & Test:** Chạy `terraform fmt -check -recursive`, `terraform init`, `terraform validate`, `terraform test`.
+3. **Terraform Plan & Apply:** Khi đã cấu hình GitHub Secrets, workflow sẽ chạy `terraform plan` (và `terraform apply` khi `push` lên `main` hoặc `workflow_dispatch`).
+
+### GitHub Secrets cần cấu hình
+
+Vào **Settings -> Secrets and variables -> Actions** trên repository GitHub và thêm:
+- `AWS_ACCESS_KEY_ID`: Access key của IAM user có quyền triển khai VPC/EC2.
+- `AWS_SECRET_ACCESS_KEY`: Secret key tương ứng.
+- `TF_VAR_allowed_ssh_cidr` *(tùy chọn)*: CIDR được phép SSH (mặc định fallback `203.0.113.10/32` nếu chưa đặt).
+
+> Lưu ý: Hiện tại Terraform dùng local state (`terraform.tfstate`). Nếu chạy `terraform apply` lặp lại qua GitHub Actions, nên cấu hình thêm S3 backend để lưu state dùng chung giữa các lần chạy.
