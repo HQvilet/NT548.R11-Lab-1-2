@@ -67,17 +67,20 @@ Test gốc kiểm tra wiring public/private EC2; từng module có test riêng k
 
 ## Tự động hóa với GitHub Actions & Checkov
 
-Workflow tại [.github/workflows/terraform.yml](.github/workflows/terraform.yml) tự động chạy khi `push` / `pull_request` vào `main` hoặc kích hoạt thủ công (`workflow_dispatch`):
+Workflow tại [.github/workflows/terraform.yml](.github/workflows/terraform.yml) tự động chạy khi `push` / `pull_request` vào `main` hoặc kích hoạt thủ công (`workflow_dispatch` với tùy chọn `apply` hoặc `destroy`):
 
-1. **Checkov Security & Compliance Scan:** Quét toàn bộ mã nguồn Terraform trong `terraform/` bằng `bridgecrewio/checkov-action`.
-2. **Terraform Validate & Test:** Chạy `terraform fmt -check -recursive`, `terraform init`, `terraform validate`, `terraform test`.
-3. **Terraform Plan & Apply:** Khi đã cấu hình GitHub Secrets, workflow sẽ chạy `terraform plan` (và `terraform apply` khi `push` lên `main` hoặc `workflow_dispatch`).
+1. **Checkov Security & Compliance Scan (`checkov`):** Quét toàn bộ mã nguồn Terraform trong `terraform/` bằng `bridgecrewio/checkov-action`.
+2. **Terraform Validate, Test, Plan & Apply (`terraform`):** Chạy `terraform fmt -check -recursive`, `terraform init`, `terraform validate`, `terraform test`, và `plan`/`apply` khi đã cấu hình AWS Secrets.
+3. **Terraform Destroy (`destroy`):** Job riêng kích hoạt thủ công qua **Run workflow** với `action: destroy`.
 
 ### GitHub Secrets cần cấu hình
 
-Vào **Settings -> Secrets and variables -> Actions** trên repository GitHub và thêm:
-- `AWS_ACCESS_KEY_ID`: Access key của IAM user có quyền triển khai VPC/EC2.
+Vào **GitHub Repository -> Settings -> Secrets and variables -> Actions** và thêm:
+- `AWS_ACCESS_KEY_ID`: Access key của IAM user.
 - `AWS_SECRET_ACCESS_KEY`: Secret key tương ứng.
 - `TF_VAR_allowed_ssh_cidr` *(tùy chọn)*: CIDR được phép SSH (mặc định fallback `203.0.113.10/32` nếu chưa đặt).
 
-> Lưu ý: Hiện tại Terraform dùng local state (`terraform.tfstate`). Nếu chạy `terraform apply` lặp lại qua GitHub Actions, nên cấu hình thêm S3 backend để lưu state dùng chung giữa các lần chạy.
+### Hủy tài nguyên qua GitHub Actions
+Vào tab **Actions -> Terraform CI/CD & Checkov Security Scan -> Run workflow**, chọn `action: destroy` rồi bấm **Run workflow**.
+
+> Lưu ý: Khi chưa dùng remote backend (như S3), mỗi job GitHub Actions dùng state cục bộ trên runner; nếu chạy `apply` trên runner này thì runner khác sẽ không có sẵn file `terraform.tfstate` để `destroy` tự động.

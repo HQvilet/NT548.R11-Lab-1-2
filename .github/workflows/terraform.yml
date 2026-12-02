@@ -8,17 +8,26 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      action:
+        description: "Terraform action to execute"
+        required: true
+        default: "apply"
+        type: choice
+        options:
+          - apply
+          - destroy
 
 permissions:
   contents: read
 
 env:
-  TF_WORKING_DIR: terraform
   AWS_REGION: ap-southeast-2
 
 jobs:
   checkov:
     name: Checkov Security & Compliance Scan
+    if: github.event_name != 'workflow_dispatch' || github.event.inputs.action != 'destroy'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -27,18 +36,21 @@ jobs:
       - name: Run Checkov on Terraform code
         uses: bridgecrewio/checkov-action@v12
         with:
-          directory: ${{ env.TF_WORKING_DIR }}
+          directory: terraform
           framework: terraform
           output_format: cli
           soft_fail: true
 
   terraform:
     name: Terraform Validate, Test, Plan & Apply
+    if: github.event_name != 'workflow_dispatch' || github.event.inputs.action == 'apply'
     runs-on: ubuntu-latest
     needs: checkov
+    env:
+      HAS_AWS_CREDS: ${{ secrets.AWS_ACCESS_KEY_ID != '' && secrets.AWS_SECRET_ACCESS_KEY != '' }}
     defaults:
       run:
-        working-directory: ${{ env.TF_WORKING_DIR }}
+        working-directory: terraform
 
     steps:
       - name: Checkout repository
@@ -62,7 +74,7 @@ jobs:
         run: terraform test
 
       - name: Configure AWS Credentials
-        if: ${{ secrets.AWS_ACCESS_KEY_ID != '' && secrets.AWS_SECRET_ACCESS_KEY != '' }}
+        if: env.HAS_AWS_CREDS == 'true'
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -70,13 +82,50 @@ jobs:
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Terraform Plan
-        if: ${{ secrets.AWS_ACCESS_KEY_ID != '' && secrets.AWS_SECRET_ACCESS_KEY != '' }}
+        if: env.HAS_AWS_CREDS == 'true'
         env:
           TF_VAR_allowed_ssh_cidr: ${{ secrets.TF_VAR_allowed_ssh_cidr || '203.0.113.10/32' }}
         run: terraform plan -input=false -no-color -out=tfplan
 
       - name: Terraform Apply
-        if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && secrets.AWS_ACCESS_KEY_ID != '' && secrets.AWS_SECRET_ACCESS_KEY != '' }}
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && env.HAS_AWS_CREDS == 'true'
         env:
           TF_VAR_allowed_ssh_cidr: ${{ secrets.TF_VAR_allowed_ssh_cidr || '203.0.113.10/32' }}
         run: terraform apply -auto-approve -input=false tfplan
+
+  destroy:
+    name: Terraform Destroy (Manual)
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.action == 'destroy'
+    runs-on: ubuntu-latest
+    env:
+      HAS_AWS_CREDS: ${{ secrets.AWS_ACCESS_KEY_ID != '' && secrets.AWS_SECRET_ACCESS_KEY != '' }}
+    defaults:
+      run:
+        working-directory: terraform
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "~1.9.0"
+
+      - name: Configure AWS Credentials
+        if: env.HAS_AWS_CREDS == 'true'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Terraform Init
+        if: env.HAS_AWS_CREDS == 'true'
+        run: terraform init -input=false
+
+      - name: Terraform Destroy
+        if: env.HAS_AWS_CREDS == 'true'
+        env:
+          TF_VAR_allowed_ssh_cidr: ${{ secrets.TF_VAR_allowed_ssh_cidr || '203.0.113.10/32' }}
+        run: terraform destroy -auto-approve -input=false

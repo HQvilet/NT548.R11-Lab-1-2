@@ -4,3 +4,6 @@
 crash.log
 terraform.tfvars
 *.pem
+
+.env
+.secrets
