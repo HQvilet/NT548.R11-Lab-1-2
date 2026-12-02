@@ -1,4 +1,4 @@
-aws_region       = "ap-southeast-1"
+aws_region       = "ap-southeast-2"
 project_name     = "nt548-lab"
 allowed_ssh_cidr = "203.0.113.10/32" # Replace with your public IP/32
 key_name         = "my-existing-key-pair" # Optional

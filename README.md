@@ -1,6 +1,6 @@
 # AWS VPC and EC2 with Terraform
 
-Triển khai VPC một AZ gồm public/private subnet, Internet Gateway, NAT Gateway, route tables, default security group và hai EC2. Mã nguồn dùng module độc lập: `modules/vpc` và `modules/ec2`.
+Triển khai VPC một AZ gồm public/private subnet, Internet Gateway, NAT Gateway, route tables, default security group và hai EC2. Toàn bộ mã nguồn Terraform nằm trong thư mục `terraform/`, sử dụng module độc lập: `terraform/modules/vpc` và `terraform/modules/ec2`.
 
 ## Kiến trúc
 
@@ -19,8 +19,9 @@ Private EC2 đi Internet theo chiều ra ngoài qua NAT Gateway và không có p
 ## Chạy
 
 ```powershell
+cd terraform
 Copy-Item terraform.tfvars.example terraform.tfvars
-# Sửa allowed_ssh_cidr thành IP công cộng hiện tại của bạn, ví dụ x.x.x.x/32
+# Kiểm tra aws_region (mặc định ap-southeast-2) và sửa allowed_ssh_cidr (ví dụ x.x.x.x/32)
 terraform init
 terraform fmt -recursive
 terraform validate
@@ -46,9 +47,9 @@ terraform destroy
 Các test dùng `mock_provider`; lệnh test có pha apply mô phỏng nhưng không tạo tài nguyên AWS hay phát sinh chi phí:
 
 ```powershell
-terraform test
-terraform -chdir=modules/vpc test
-terraform -chdir=modules/ec2 test
+terraform -chdir=terraform test
+terraform -chdir=terraform/modules/vpc test
+terraform -chdir=terraform/modules/ec2 test
 ```
 
 Test gốc kiểm tra wiring public/private EC2; từng module có test riêng kiểm tra route IGW/NAT và security group/IMDSv2. Ngoài ra `terraform validate` kiểm tra cú pháp và schema provider.
@@ -56,5 +57,5 @@ Test gốc kiểm tra wiring public/private EC2; từng module có test riêng k
 ## Ghi chú triển khai thật
 
 - NAT Gateway đơn AZ phù hợp lab. Production nên có subnet/NAT Gateway mỗi AZ để tránh single point of failure.
-- `allowed_ssh_cidr` không được là `0.0.0.0/0`; validation sẽ chặn cấu hình này.
+- `allowed_ssh_cidr` phải là CIDR hợp lệ; có thể dùng `0.0.0.0/0` khi kiểm thử nhanh nhưng nên giới hạn về `<IP>/32` trong môi trường thực tế.
 - Nên ưu tiên AWS Systems Manager Session Manager thay SSH khi bổ sung IAM instance profile phù hợp.
