@@ -1,0 +1,30 @@
+# Terraform local artifacts & state
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+*.log
+
+# Variable files & secrets (keep terraform.tfvars.example)
+*.tfvars
+*.tfvars.json
+!terraform.tfvars.example
+*.pem
+*.key
+.env
+.env.*
+!.env.example
+.secrets/
+*.secrets
+
+# Editor / OS temp files
+*~
+*.swp
+*.swo
+.DS_Store
+# Windows NTFS alternate data stream / Zone.Identifier files
+*:Zone.Identifier
+*Zone.Identifier*
