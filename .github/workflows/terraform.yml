@@ -59,19 +59,10 @@ jobs:
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version: "~1.9.0"
+          terraform_version: "~1.10.0"
 
       - name: Terraform Format Check
         run: terraform fmt -check -recursive
-
-      - name: Terraform Init
-        run: terraform init -input=false
-
-      - name: Terraform Validate
-        run: terraform validate
-
-      - name: Terraform Test
-        run: terraform test
 
       - name: Configure AWS Credentials
         if: env.HAS_AWS_CREDS == 'true'
@@ -80,6 +71,20 @@ jobs:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
+
+      - name: Terraform Init (S3 backend)
+        if: env.HAS_AWS_CREDS == 'true'
+        run: terraform init -input=false
+
+      - name: Terraform Init (validation only)
+        if: env.HAS_AWS_CREDS != 'true'
+        run: terraform init -backend=false -input=false
+
+      - name: Terraform Validate
+        run: terraform validate
+
+      - name: Terraform Test
+        run: terraform test
 
       - name: Terraform Plan
         if: env.HAS_AWS_CREDS == 'true'
@@ -110,7 +115,7 @@ jobs:
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version: "~1.9.0"
+          terraform_version: "~1.10.0"
 
       - name: Configure AWS Credentials
         if: env.HAS_AWS_CREDS == 'true'
