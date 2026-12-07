@@ -1,0 +1,138 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Creates the lab VPC, internet gateway, and public/private subnets.
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@v3
+  com.aws.cloudformation.Context:
+    why: Provides the network foundation shared by the lab service modules.
+    must:
+      - Keep the public and private subnets in the same selected availability zone.
+      - Keep DNS support and DNS hostnames enabled.
+Parameters:
+  ProjectName:
+    Type: String
+  VpcCidr:
+    Type: String
+  PublicSubnetCidr:
+    Type: String
+  PrivateSubnetCidr:
+    Type: String
+  AvailabilityZone:
+    Type: String
+    Default: ''
+Conditions:
+  HasAvailabilityZone: !Not
+    - !Equals
+      - !Ref AvailabilityZone
+      - ''
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Isolates the lab network and enables DNS for EC2 name resolution.
+        must:
+          - Keep VPC CIDR non-overlapping with connected networks.
+    Properties:
+      CidrBlock: !Ref VpcCidr
+      EnableDnsHostnames: true
+      EnableDnsSupport: true
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-vpc'
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Project
+          Value: !Ref ProjectName
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Provides internet connectivity for the public subnet.
+        must:
+          - Attach only to this module's VPC.
+    Properties:
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-igw'
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Project
+          Value: !Ref ProjectName
+
+  InternetGatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Connects the internet gateway to the lab VPC.
+        must:
+          - Keep the gateway attached before configuring internet routes.
+    Properties:
+      InternetGatewayId: !Ref InternetGateway
+      VpcId: !Ref Vpc
+
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Hosts the public jump instance and NAT gateway.
+        must:
+          - Enable public IPv4 assignment on launch.
+          - Use the same availability zone as the private subnet.
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref PublicSubnetCidr
+      AvailabilityZone: !If
+        - HasAvailabilityZone
+        - !Ref AvailabilityZone
+        - !Select
+          - 0
+          - !GetAZs ''
+      MapPublicIpOnLaunch: true
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-public'
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Project
+          Value: !Ref ProjectName
+
+  PrivateSubnet:
+    Type: AWS::EC2::Subnet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Hosts the private workload instance without direct public addressing.
+        must:
+          - Disable public IPv4 assignment on launch.
+          - Use the same availability zone as the public subnet.
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: !Ref PrivateSubnetCidr
+      AvailabilityZone: !If
+        - HasAvailabilityZone
+        - !Ref AvailabilityZone
+        - !Select
+          - 0
+          - !GetAZs ''
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-private'
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Project
+          Value: !Ref ProjectName
+Outputs:
+  VpcId:
+    Description: ID of the VPC.
+    Value: !Ref Vpc
+  InternetGatewayId:
+    Description: ID of the VPC's internet gateway.
+    Value: !Ref InternetGateway
+  PublicSubnetId:
+    Description: ID of the public subnet.
+    Value: !Ref PublicSubnet
+  PrivateSubnetId:
+    Description: ID of the private subnet.
+    Value: !Ref PrivateSubnet

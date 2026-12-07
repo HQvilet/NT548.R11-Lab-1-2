@@ -1,0 +1,120 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Launches public and private Amazon Linux EC2 instances.
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@v3
+  com.aws.cloudformation.Context:
+    why: Provides the public SSH jump host and private workload instance.
+    must:
+      - Require IMDSv2 and encrypt both root EBS volumes.
+      - Assign a public IPv4 address only to the public instance.
+Parameters:
+  ProjectName:
+    Type: String
+  PublicSubnetId:
+    Type: AWS::EC2::Subnet::Id
+  PrivateSubnetId:
+    Type: AWS::EC2::Subnet::Id
+  PublicSecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+  PrivateSecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+  KeyName:
+    Type: String
+    Default: ''
+    AllowedPattern: '^$|^[A-Za-z0-9._-]+$'
+  InstanceType:
+    Type: String
+  LatestAmiId:
+    Type: AWS::EC2::Image::Id
+Conditions:
+  HasKeyName: !Not
+    - !Equals
+      - !Ref KeyName
+      - ''
+Resources:
+  PublicInstance:
+    Type: AWS::EC2::Instance
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Public jump host for controlled SSH access to the private EC2 instance.
+        must:
+          - Require IMDSv2 and encrypt the root EBS volume.
+          - Keep SSH ingress limited to the public security group policy.
+    Properties:
+      ImageId: !Ref LatestAmiId
+      InstanceType: !Ref InstanceType
+      KeyName: !If
+        - HasKeyName
+        - !Ref KeyName
+        - !Ref AWS::NoValue
+      NetworkInterfaces:
+        - DeviceIndex: '0'
+          SubnetId: !Ref PublicSubnetId
+          GroupSet:
+            - !Ref PublicSecurityGroupId
+          AssociatePublicIpAddress: true
+          DeleteOnTermination: true
+      MetadataOptions:
+        HttpEndpoint: enabled
+        HttpTokens: required
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            Encrypted: true
+            DeleteOnTermination: true
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-public-ec2'
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Project
+          Value: !Ref ProjectName
+
+  PrivateInstance:
+    Type: AWS::EC2::Instance
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Private workload instance with outbound connectivity only through NAT.
+        must:
+          - Do not assign a public IPv4 address.
+          - Require IMDSv2 and encrypt the root EBS volume.
+    Properties:
+      ImageId: !Ref LatestAmiId
+      InstanceType: !Ref InstanceType
+      KeyName: !If
+        - HasKeyName
+        - !Ref KeyName
+        - !Ref AWS::NoValue
+      NetworkInterfaces:
+        - DeviceIndex: '0'
+          SubnetId: !Ref PrivateSubnetId
+          GroupSet:
+            - !Ref PrivateSecurityGroupId
+          AssociatePublicIpAddress: false
+          DeleteOnTermination: true
+      MetadataOptions:
+        HttpEndpoint: enabled
+        HttpTokens: required
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            Encrypted: true
+            DeleteOnTermination: true
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-private-ec2'
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Project
+          Value: !Ref ProjectName
+Outputs:
+  PublicInstanceId:
+    Description: ID of the public EC2 instance.
+    Value: !Ref PublicInstance
+  PublicInstancePublicIp:
+    Description: Public IPv4 address of the public EC2 instance.
+    Value: !GetAtt PublicInstance.PublicIp
+  PrivateInstanceId:
+    Description: ID of the private EC2 instance.
+    Value: !Ref PrivateInstance

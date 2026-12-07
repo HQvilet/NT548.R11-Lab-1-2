@@ -1,0 +1,82 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Creates scoped security groups for the public and private EC2 instances.
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@v3
+  com.aws.cloudformation.Context:
+    why: Restricts SSH access to the administrator CIDR and the public jump host.
+    must:
+      - Never allow public SSH from 0.0.0.0/0.
+      - Keep private-instance SSH sourced from the public instance security group.
+Parameters:
+  ProjectName:
+    Type: String
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  AllowedSshCidr:
+    Type: String
+    MinLength: 9
+    MaxLength: 18
+    AllowedPattern: '^(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(?:\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}/(?:[1-9]|[12][0-9]|3[0-2])$'
+    ConstraintDescription: Enter a valid IPv4 CIDR with a prefix between /1 and /32; /0 is not allowed.
+Resources:
+  PublicSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Allows SSH to the public jump host only from the administrator CIDR.
+        must:
+          - Never allow SSH from 0.0.0.0/0.
+    Properties:
+      GroupDescription: !Sub 'SSH from the configured administrator CIDR for ${ProjectName}'
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - Description: SSH from the administrator CIDR.
+          IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: !Ref AllowedSshCidr
+      SecurityGroupEgress:
+        - IpProtocol: '-1'
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-public-ec2-sg'
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Project
+          Value: !Ref ProjectName
+
+  PrivateSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Allows SSH to the private instance only from the public jump host.
+        must:
+          - Keep the source restricted to PublicSecurityGroup.
+    Properties:
+      GroupDescription: !Sub 'SSH from the public EC2 instance for ${ProjectName}'
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - Description: SSH only from the public EC2 security group.
+          IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          SourceSecurityGroupId: !Ref PublicSecurityGroup
+      SecurityGroupEgress:
+        - IpProtocol: '-1'
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-private-ec2-sg'
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Project
+          Value: !Ref ProjectName
+Outputs:
+  PublicSecurityGroupId:
+    Description: ID of the public instance security group.
+    Value: !Ref PublicSecurityGroup
+  PrivateSecurityGroupId:
+    Description: ID of the private instance security group.
+    Value: !Ref PrivateSecurityGroup

@@ -1,0 +1,54 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Creates the NAT gateway and its Elastic IP in the public subnet.
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@v3
+  com.aws.cloudformation.Context:
+    why: Provides outbound-only internet connectivity for the private subnet.
+    must:
+      - Place the NAT gateway in the public subnet.
+      - Keep its Elastic IP associated with the NAT gateway.
+Parameters:
+  ProjectName:
+    Type: String
+  PublicSubnetId:
+    Type: AWS::EC2::Subnet::Id
+Resources:
+  NatEip:
+    Type: AWS::EC2::EIP
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Provides the stable public address required by the NAT gateway.
+        must:
+          - Keep the EIP associated with this stack's NAT gateway.
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-nat-eip'
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Project
+          Value: !Ref ProjectName
+
+  NatGateway:
+    Type: AWS::EC2::NatGateway
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: Allows private-subnet instances to initiate outbound internet connections.
+        must:
+          - Use the public subnet and this stack's EIP.
+    Properties:
+      AllocationId: !GetAtt NatEip.AllocationId
+      SubnetId: !Ref PublicSubnetId
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-nat'
+        - Key: ManagedBy
+          Value: CloudFormation
+        - Key: Project
+          Value: !Ref ProjectName
+Outputs:
+  NatGatewayId:
+    Description: ID of the NAT gateway.
+    Value: !Ref NatGateway
