@@ -1,0 +1,37 @@
+version: 0.2
+
+env:
+  variables:
+    AWS_DEFAULT_REGION: ap-southeast-2
+    STACK_NAME: secure-vpc-lab-cloudformation
+
+phases:
+  install:
+    runtime-versions:
+      python: 3.12
+    commands:
+      - rm -rf taskcat_outputs taskcat_report packaged-template.yaml
+      - python -m venv .build-venv
+      - . .build-venv/bin/activate
+      - pip install --upgrade pip
+      - pip install "setuptools<81" cfn-lint taskcat
+
+  pre_build:
+    commands:
+      - cfn-lint cloudformation/template.yaml cloudformation/modules/vpc/template.yaml cloudformation/modules/nat_gateway/template.yaml cloudformation/modules/route_tables/template.yaml cloudformation/modules/security_groups/template.yaml cloudformation/modules/ec2/template.yaml
+
+  build:
+    commands:
+      - test -n "$CFN_ARTIFACT_BUCKET"
+      - aws cloudformation package --template-file cloudformation/template.yaml --s3-bucket "$CFN_ARTIFACT_BUCKET" --output-template-file packaged-template.yaml --region "$AWS_DEFAULT_REGION"
+      - sed -i "s/PROJECT_ARTIFACT_BUCKET/$CFN_ARTIFACT_BUCKET/" .taskcat.yml
+      - taskcat test run
+
+  post_build:
+    commands:
+      - echo "CloudFormation validation and packaging completed."
+
+artifacts:
+  files:
+    - packaged-template.yaml
+  discard-paths: yes

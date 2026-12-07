@@ -130,6 +130,41 @@ CloudFormation được kiểm tra và triển khai tại máy local theo hướ
 tài liệu này; workflow Terraform hiện có không thay đổi và chỉ quản lý tài
 nguyên Terraform.
 
+## CodePipeline
+
+Folder [`pipeline/`](../pipeline) tạo toàn bộ tài nguyên CodeCommit,
+artifact bucket, IAM roles, CodeBuild và CodePipeline bằng CloudFormation.
+
+Thêm `buildspec.yml` và `.taskcat.yml` ở thư mục gốc để pipeline kiểm tra,
+đóng gói và triển khai template:
+
+1. `cfn-lint` kiểm tra template gốc và tất cả nested template.
+2. `cfn-guard` kiểm tra IMDSv2, mã hóa EBS và các quy tắc SSH.
+3. TaskCat triển khai template thử, sau đó có thể cấu hình retention hoặc xóa
+   tài nguyên bằng buildspec.
+4. `aws cloudformation package` tải nested template lên bucket artifact.
+5. CodePipeline deploy artifact đã đóng gói bằng CloudFormation.
+
+Thực hiện lần đầu bằng PowerShell sau khi tạo repository CodeCommit và bucket
+S3 artifact private:
+
+```powershell
+aws cloudformation deploy `
+  --template-file cloudformation/pipeline.yaml `
+  --stack-name secure-vpc-lab-cfn-pipeline `
+  --region ap-southeast-2 `
+  --capabilities CAPABILITY_NAMED_IAM `
+  --parameter-overrides `
+      RepositoryName=YOUR_CODECOMMIT_REPOSITORY `
+      RepositoryBranch=main `
+      ArtifactBucketName=YOUR_PRIVATE_ARTIFACT_BUCKET `
+      DeployAllowedSshCidr=YOUR_PUBLIC_IP/32
+```
+
+Push mã nguồn hiện tại vào branch `main` của repository CodeCommit. Pipeline
+sẽ được CodeCommit trigger tự động; nếu không chạy, kiểm tra branch, IAM truy
+cập repository và trạng thái webhook/polling của pipeline.
+
 ## Kiểm tra và lưu ý vận hành
 
 Chạy `cfn-lint` trên template gốc và tất cả module:
