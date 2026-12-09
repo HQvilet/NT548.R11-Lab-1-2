@@ -28,7 +28,10 @@ permissions:
   contents: read
 
 env:
-  AWS_REGION: ap-southeast-2
+  TF_VAR_aws_region: ${{ vars.TF_VAR_AWS_REGION || 'ap-southeast-2' }}
+  TF_VAR_project_name: ${{ vars.TF_VAR_PROJECT_NAME || 'secure-vpc-lab' }}
+  TF_VAR_allowed_ssh_cidr: ${{ secrets.TF_VAR_ALLOWED_SSH_CIDR  || secrets.TF_VAR_allowed_ssh_cidr}}
+  TF_VAR_key_name: ${{ secrets.TF_VAR_KEY_NAME }}
 
 jobs:
   checkov:
@@ -54,6 +57,11 @@ jobs:
     needs: checkov
     env:
       HAS_AWS_CREDS: ${{ secrets.AWS_ACCESS_KEY_ID != '' && secrets.AWS_SECRET_ACCESS_KEY != '' }}
+      TF_VAR_aws_region: ${{ vars.TF_VAR_AWS_REGION || 'ap-southeast-2' }}
+      TF_VAR_project_name: ${{ vars.TF_VAR_PROJECT_NAME || secrets.TF_VAR_PROJECT_NAME || 'secure-vpc-lab' }}
+      TF_VAR_allowed_ssh_cidr: ${{ secrets.TF_VAR_ALLOWED_SSH_CIDR || secrets.TF_VAR_allowed_ssh_cidr || '203.0.113.10/32' }}
+      TF_VAR_key_name: ${{ secrets.TF_VAR_KEY_NAME || vars.TF_VAR_KEY_NAME || '' }}
+      TF_VAR_instance_type: ${{ vars.TF_VAR_INSTANCE_TYPE || 't3.micro' }}
     defaults:
       run:
         working-directory: terraform
@@ -94,14 +102,10 @@ jobs:
 
       - name: Terraform Plan
         if: env.HAS_AWS_CREDS == 'true'
-        env:
-          TF_VAR_allowed_ssh_cidr: ${{ secrets.TF_VAR_allowed_ssh_cidr || '203.0.113.10/32' }}
         run: terraform plan -input=false -no-color -out=tfplan
 
       - name: Terraform Apply
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && env.HAS_AWS_CREDS == 'true'
-        env:
-          TF_VAR_allowed_ssh_cidr: ${{ secrets.TF_VAR_allowed_ssh_cidr || '203.0.113.10/32' }}
         run: terraform apply -auto-approve -input=false tfplan
 
   destroy:
@@ -110,6 +114,11 @@ jobs:
     runs-on: ubuntu-latest
     env:
       HAS_AWS_CREDS: ${{ secrets.AWS_ACCESS_KEY_ID != '' && secrets.AWS_SECRET_ACCESS_KEY != '' }}
+      TF_VAR_aws_region: ${{ vars.TF_VAR_AWS_REGION || 'ap-southeast-2' }}
+      TF_VAR_project_name: ${{ vars.TF_VAR_PROJECT_NAME || secrets.TF_VAR_PROJECT_NAME || 'secure-vpc-lab' }}
+      TF_VAR_allowed_ssh_cidr: ${{ secrets.TF_VAR_ALLOWED_SSH_CIDR || secrets.TF_VAR_allowed_ssh_cidr || '203.0.113.10/32' }}
+      TF_VAR_key_name: ${{ secrets.TF_VAR_KEY_NAME || vars.TF_VAR_KEY_NAME || '' }}
+      TF_VAR_instance_type: ${{ vars.TF_VAR_INSTANCE_TYPE || 't3.micro' }}
     defaults:
       run:
         working-directory: terraform
@@ -137,6 +146,4 @@ jobs:
 
       - name: Terraform Destroy
         if: env.HAS_AWS_CREDS == 'true'
-        env:
-          TF_VAR_allowed_ssh_cidr: ${{ secrets.TF_VAR_allowed_ssh_cidr || '203.0.113.10/32' }}
         run: terraform destroy -auto-approve -input=false
