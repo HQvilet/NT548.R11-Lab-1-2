@@ -28,6 +28,8 @@ permissions:
   contents: read
 
 env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'ap-southeast-2' }}
+  
   TF_VAR_aws_region: ${{ vars.TF_VAR_AWS_REGION || 'ap-southeast-2' }}
   TF_VAR_project_name: ${{ vars.TF_VAR_PROJECT_NAME || 'secure-vpc-lab' }}
   TF_VAR_allowed_ssh_cidr: ${{ secrets.TF_VAR_ALLOWED_SSH_CIDR  || secrets.TF_VAR_allowed_ssh_cidr}}
